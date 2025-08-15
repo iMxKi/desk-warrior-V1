@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Desk Warrior — Calisthenics</title>
+  <meta name="theme-color" content="#0a0a0a" />
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body { height: 100%; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body class="bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
+  <div id="app" class="min-h-dvh flex flex-col">
+    <header class="sticky top-0 z-20 backdrop-blur bg-white/85 dark:bg-zinc-950/75 border-b border-zinc-200 dark:border-zinc-800">
+      <div class="max-w-xl mx-auto px-4 py-3 flex items-center gap-3">
+        <i data-lucide="dumbbell" class="w-6 h-6"></i>
+        <div class="font-semibold">Desk Warrior — 2‑Day Calisthenics</div>
+        <button id="themeBtn" type="button" class="ml-auto p-2 rounded-xl border border-zinc-200 dark:border-zinc-800" aria-label="Toggle theme">
+          <i data-lucide="sun-moon" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="max-w-xl mx-auto px-4 pb-3 flex items-center justify-between gap-3">
+        <div class="flex gap-2">
+          <button id="dayA" type="button" class="px-3 py-1 rounded border bg-zinc-900 text-white dark:bg-white dark:text-zinc-900">Day A</button>
+          <button id="dayB" type="button" class="px-3 py-1 rounded border bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800">Day B</button>
+          <button id="resetDay" type="button" class="px-3 py-1 rounded border bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800">Reset Day</button>
+        </div>
+        <div class="flex items-center gap-2 text-sm">
+          <i data-lucide="flame" class="w-4 h-4"></i>
+          <span>Streak</span>
+          <span id="streakCount" class="rounded-md border border-zinc-200 dark:border-zinc-800 px-2 py-0.5 text-[11px]">0</span>
+          <span id="tallyWrap" class="inline-flex"></span>
+        </div>
+      </div>
+    </header>
+
+    <main id="cards" class="max-w-xl mx-auto px-4 pb-28 pt-3 space-y-4"></main>
+
+    <footer class="fixed bottom-0 left-0 right-0 border-t border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-950/80 backdrop-blur safe-bottom">
+      <div class="max-w-xl mx-auto px-4 py-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="text-xs flex items-center gap-2">
+            <i data-lucide="calendar" class="w-4 h-4"></i>
+            <span>2–3 rounds, rest 30–60s. Flat‑foot friendly.</span>
+          </div>
+          <button id="finishBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium border bg-emerald-600 text-white border-emerald-700">
+            Finish Session
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // ------- Plan -------
+    const PLAN = {
+      A: [
+        { id: "incline-pushups", name: "Incline Push-ups", note: "Hands on desk/bed. Core tight, slow reps.", gif: "./assets/gifs/incline-pushups.gif" },
+        { id: "glute-bridge", name: "Glute Bridge", note: "Drive through heels. Squeeze glutes at top.", gif: "./assets/gifs/glute-bridge.gif" },
+        { id: "wall-sit-calf", name: "Wall Sit + Calf Raise", note: "Back on wall. Small heel pulses.", gif: "./assets/gifs/wall-sit-calf.gif" },
+        { id: "plank-taps", name: "Plank Shoulder Taps", note: "Slow taps. Hips steady.", gif: "./assets/gifs/plank-taps.gif" },
+      ],
+      B: [
+        { id: "pullups", name: "Assisted Pull-ups/Chin-ups", note: "Use jump + slow lower if needed.", gif: "./assets/gifs/pullups.gif" },
+        { id: "split-squat", name: "Bulgarian Split Squat", note: "Hold wall; heel grounded.", gif: "./assets/gifs/split-squat.gif" },
+        { id: "knee-raises", name: "Hanging Knee Raises", note: "Smooth tuck; avoid swinging.", gif: "./assets/gifs/knee-raises.gif" },
+        { id: "snow-angels", name: "Reverse Snow Angels", note: "Squeeze upper back; forehead down.", gif: "./assets/gifs/snow-angels.gif" },
+      ]
+    };
+
+    const LS = { day: "cw5.day", theme: "cw5.dark", doneA: "cw5.done.A", doneB: "cw5.done.B", streak: "cw5.streak" };
+    const $ = (q)=>document.querySelector(q);
+
+    // ------- Theme -------
+    function setDark(on) {
+      if(on) document.documentElement.classList.add("dark");
+      else document.documentElement.classList.remove("dark");
+      localStorage.setItem(LS.theme, JSON.stringify(on));
+    }
+    const savedDark = JSON.parse(localStorage.getItem(LS.theme) || "true");
+    setDark(savedDark);
+    $("#themeBtn").addEventListener("click", ()=> setDark(!document.documentElement.classList.contains("dark")));
+
+    // ------- Day & Done State -------
+    let day = localStorage.getItem(LS.day) || "A";
+    let doneA = JSON.parse(localStorage.getItem(LS.doneA) || "{}");
+    let doneB = JSON.parse(localStorage.getItem(LS.doneB) || "{}");
+    let streak = parseInt(localStorage.getItem(LS.streak) || "0", 10);
+
+    function activateIcons(){ if(window.lucide){ window.lucide.createIcons(); } }
+
+    function setDayUI() {
+      $("#dayA").className = "px-3 py-1 rounded border " + (day==="A" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800");
+      $("#dayB").className = "px-3 py-1 rounded border " + (day==="B" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800");
+    }
+    function getDoneMap(){ return day==="A" ? doneA : doneB; }
+    function setDoneMap(map){
+      if(day==="A"){ doneA = map; localStorage.setItem(LS.doneA, JSON.stringify(doneA)); }
+      else { doneB = map; localStorage.setItem(LS.doneB, JSON.stringify(doneB)); }
+    }
+
+    function tallySVG(count){
+      const groups = Math.floor(count/5), rem = count%5;
+      const H = 26, V = 2, GAP = 6, G = 10;
+      const width = Math.max(40, 12 + groups*(4*GAP+G) + rem*GAP);
+      let x = 6;
+      let svg = `<svg viewBox='0 0 ${width} ${H}' class='h-6 text-current'><g>`;
+      for(let g=0; g<groups; g++){
+        const start = x;
+        for(let i=0;i<4;i++){ svg += `<rect x='${x}' y='5' width='${V}' height='16' rx='1' fill='currentColor'/>`; x+=GAP; }
+        const end = x - 6;
+        svg += `<rect x='${start}' y='12' width='${(end-start)+2}' height='${V}' rx='1' fill='currentColor'/>`;
+        x += G;
+      }
+      for(let r=0;r<rem;r++){ svg += `<rect x='${x}' y='5' width='${V}' height='16' rx='1' fill='currentColor'/>`; x+=GAP; }
+      svg += `</g></svg>`;
+      return svg;
+    }
+
+    function card(ex, isDone){
+      return `<div class="border rounded-2xl p-3 sm:p-4 ${isDone? 'opacity-70':''} bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="text-base font-semibold">${ex.name}</div>
+            <div class="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">${ex.note}</div>
+          </div>
+          <button type="button" data-act="toggle" data-id="${ex.id}" class="px-3 py-2 rounded-xl text-xs font-medium border ${isDone? 'bg-emerald-600 text-white border-emerald-700':'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'}">${isDone? 'Done':'Mark done'}</button>
+        </div>
+        <div class="mt-3">
+          <div class="w-full aspect-[16/9] rounded-xl bg-gradient-to-b from-zinc-100 to-zinc-50 dark:from-zinc-900 dark:to-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center overflow-hidden">
+            <img src="${ex.gif}" alt="${ex.name}" class="w-full h-full object-contain" />
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function render(){
+      setDayUI();
+      const list = PLAN[day];
+      const d = (day==="A")? doneA : doneB;
+      document.querySelector("#cards").innerHTML = list.map(ex => card(ex, !!d[ex.id])).join("");
+      document.querySelector("#streakCount").textContent = String(streak);
+      document.querySelector("#tallyWrap").innerHTML = tallySVG(streak);
+      activateIcons();
+    }
+
+    // Button handlers
+    document.querySelector("#dayA").addEventListener("click", ()=>{ day="A"; localStorage.setItem(LS.day,"A"); render(); });
+    document.querySelector("#dayB").addEventListener("click", ()=>{ day="B"; localStorage.setItem(LS.day,"B"); render(); });
+    document.querySelector("#resetDay").addEventListener("click", ()=>{
+      if(day==="A"){ doneA = {}; localStorage.setItem(LS.doneA, JSON.stringify(doneA)); }
+      else { doneB = {}; localStorage.setItem(LS.doneB, JSON.stringify(doneB)); }
+      render();
+    });
+    document.querySelector("#cards").addEventListener("click", (e)=>{
+      const btn = e.target.closest("button[data-act='toggle']"); if(!btn) return;
+      const id = btn.getAttribute("data-id");
+      if(day==="A"){ doneA[id] = !doneA[id]; localStorage.setItem(LS.doneA, JSON.stringify(doneA)); }
+      else { doneB[id] = !doneB[id]; localStorage.setItem(LS.doneB, JSON.stringify(doneB)); }
+      render();
+    });
+    document.querySelector("#finishBtn").addEventListener("click", ()=>{
+      streak += 1; localStorage.setItem(LS.streak, String(streak));
+      if(day==="A"){ doneA = {}; localStorage.setItem(LS.doneA, JSON.stringify(doneA)); }
+      else { doneB = {}; localStorage.setItem(LS.doneB, JSON.stringify(doneB)); }
+      render();
+    });
+
+    // SW registration
+    if("serviceWorker" in navigator){
+      window.addEventListener("load", ()=>{
+        navigator.serviceWorker.register("./sw.js").catch(()=>{});
+      });
+    }
+    render();
+  </script>
+</body>
+</html>
